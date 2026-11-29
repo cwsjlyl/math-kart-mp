@@ -28,6 +28,15 @@ function makeNetError(code, status, message) {
   return err;
 }
 
+/** 連線遊戲短暫斷線時，約 10 秒內不停重試，逾期才正式斷線。 */
+export const RECONNECT_BUDGET_MS = 10000;
+const RECONNECT_RETRY_MS = 500;
+const RECONNECT_SUBSCRIBE_TIMEOUT_MS = 2000;
+
+function nowMs() {
+  return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+}
+
 export class KartNetworkManager {
   constructor() {
     this.client = null;
@@ -49,7 +58,19 @@ export class KartNetworkManager {
     this._closing = false;
     this._joinRetryTimer = null;
     this._reconnectTimer = null;
+    this._reconnectDeadlineTimer = null;
     this._reconnectAttempts = 0;
+    this._reconnectStartedAt = 0;
+    this._reconnecting = false;
+    this._reconnectInFlight = false;
+    this._reconnectFailAfterFlight = false;
+    this._reconnectQueued = false;
+    this._onlineHandler = null;
+    this._offlineHandler = null;
+  }
+
+  isReconnecting() {
+    return !!this._reconnecting;
   }
 
   isReady() {
@@ -88,8 +109,46 @@ export class KartNetworkManager {
     if (this._joinRetryTimer) { clearInterval(this._joinRetryTimer); this._joinRetryTimer = null; }
   }
 
-  _stopReconnect() {
+  _stopReconnectRetry() {
     if (this._reconnectTimer) { clearTimeout(this._reconnectTimer); this._reconnectTimer = null; }
+  }
+
+  _clearReconnectState() {
+    this._stopReconnectRetry();
+    if (this._reconnectDeadlineTimer) { clearTimeout(this._reconnectDeadlineTimer); this._reconnectDeadlineTimer = null; }
+    this._reconnecting = false;
+    this._reconnectAttempts = 0;
+    this._reconnectStartedAt = 0;
+    this._reconnectFailAfterFlight = false;
+    this._reconnectQueued = false;
+  }
+
+  _bindConnectivityListeners() {
+    if (typeof window === 'undefined') return;
+    if (this._offlineHandler) return;
+    this._offlineHandler = () => {
+      if (this._closing || this.previewOnly || !this.roomCode) return;
+      this._beginReconnectWindow('OFFLINE');
+    };
+    this._onlineHandler = () => {
+      if (this._closing || this.previewOnly || !this.roomCode) return;
+      if (this._reconnecting || !this.connected) this._scheduleReconnect(0);
+    };
+    window.addEventListener('offline', this._offlineHandler);
+    window.addEventListener('online', this._onlineHandler);
+  }
+
+  _unbindConnectivityListeners() {
+    if (typeof window === 'undefined') return;
+    if (this._offlineHandler) window.removeEventListener('offline', this._offlineHandler);
+    if (this._onlineHandler) window.removeEventListener('online', this._onlineHandler);
+    this._offlineHandler = null;
+    this._onlineHandler = null;
+  }
+
+  _remainingReconnectMs() {
+    if (!this._reconnecting || !this._reconnectStartedAt) return 0;
+    return Math.max(0, RECONNECT_BUDGET_MS - (nowMs() - this._reconnectStartedAt));
   }
 
   _sendJoin() {
@@ -97,9 +156,10 @@ export class KartNetworkManager {
     return this.send({ type: 'JOIN', profile: this.localProfile });
   }
 
-  async _subscribe(roomCode) {
+  async _subscribe(roomCode, opts = {}) {
     const client = this._ensureClient();
     const channelName = `cwsj-mk8-${roomCode}`;
+    const timeoutMs = typeof opts.timeoutMs === 'number' ? opts.timeoutMs : 10000;
     if (this.channel) {
       try { await client.removeChannel(this.channel); } catch (_) {}
       this.channel = null;
@@ -119,44 +179,118 @@ export class KartNetworkManager {
           finish(s);
           return;
         }
-        if (settled && this.connected && !this._closing && (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT' || s === 'CLOSED')) {
-          const err = makeNetError('CHANNEL_DROPPED', s, 'CHANNEL_DROPPED');
-          this._emit('onError', err);
-          this._scheduleReconnect();
+        if (settled && s === 'SUBSCRIBED' && !this._closing && this.roomCode) {
+          this.connected = true;
+          this.previewOnly = false;
+          if (this._reconnecting) this._finishReconnectSuccess();
+          return;
+        }
+        if (settled && !this._closing && this.roomCode && !this.previewOnly && (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT' || s === 'CLOSED')) {
+          this._beginReconnectWindow(s);
         }
       });
-      setTimeout(() => finish('TIMED_OUT'), 10000);
+      setTimeout(() => finish('TIMED_OUT'), Math.max(250, timeoutMs));
     });
     if (status !== 'SUBSCRIBED') {
       throw makeNetError('SUBSCRIBE_FAILED', status, 'SUBSCRIBE_FAILED');
     }
     this.connected = true;
     this.previewOnly = false;
-    this._reconnectAttempts = 0;
+    this._bindConnectivityListeners();
+    if (this._reconnecting) this._finishReconnectSuccess(true);
+    else this._clearReconnectState();
   }
 
-  _scheduleReconnect() {
+  _beginReconnectWindow(reason) {
     if (this._closing || this.previewOnly || !this.roomCode) return;
-    if (this._reconnectAttempts >= 3) return;
-    this._stopReconnect();
-    const delay = 800 + this._reconnectAttempts * 700;
+    this.connected = false;
+    if (!this._reconnecting) {
+      this._reconnecting = true;
+      this._reconnectStartedAt = nowMs();
+      this._reconnectAttempts = 0;
+      this._reconnectFailAfterFlight = false;
+      this._reconnectDeadlineTimer = setTimeout(() => { this._onReconnectBudgetElapsed(); }, RECONNECT_BUDGET_MS);
+      this._emit('onReconnecting', { reason: reason || 'CHANNEL_DROPPED', budgetMs: RECONNECT_BUDGET_MS });
+    }
+    this._scheduleReconnect(this._reconnectInFlight ? RECONNECT_RETRY_MS : 0);
+  }
+
+  _scheduleReconnect(delayMs) {
+    if (this._closing || this.previewOnly || !this.roomCode) return;
+    if (this.connected && !this._reconnecting) return;
+    if (this._reconnectInFlight) { this._reconnectQueued = true; return; }
+    this._stopReconnectRetry();
+    const delay = Math.max(0, delayMs == null ? RECONNECT_RETRY_MS : delayMs);
     this._reconnectTimer = setTimeout(() => { this._attemptReconnect(); }, delay);
   }
 
   async _attemptReconnect() {
     if (this._closing || !this.roomCode || this.previewOnly) return;
+    if (this._reconnectInFlight) return;
+    if (this.connected && !this._reconnecting) return;
+    const remaining = this._reconnecting ? this._remainingReconnectMs() : 0;
+    if (this._reconnecting && remaining <= 0 && !this._reconnectInFlight) {
+      await this._failReconnect();
+      return;
+    }
+    this._reconnectInFlight = true;
     this._reconnectAttempts += 1;
     try {
       this.connected = false;
-      await this._subscribe(this.roomCode);
-      if (!this.isHost && this.mySlot < 0) this._startJoinRetry();
-      else if (!this.isHost) this._sendJoin();
-      this._emit('onReconnect');
+      const timeoutMs = this._reconnecting
+        ? Math.max(400, Math.min(RECONNECT_SUBSCRIBE_TIMEOUT_MS, Math.max(400, remaining || RECONNECT_SUBSCRIBE_TIMEOUT_MS)))
+        : RECONNECT_SUBSCRIBE_TIMEOUT_MS;
+      await this._subscribe(this.roomCode, { timeoutMs, isReconnect: true });
+      if (!this.connected) throw makeNetError('SUBSCRIBE_FAILED', 'CLOSED', 'SUBSCRIBE_FAILED');
+      this._reconnectInFlight = false;
+      this._reconnectQueued = false;
+      if (this._reconnecting) this._finishReconnectSuccess();
     } catch (err) {
       this.connected = false;
-      this._emit('onError', err);
-      this._scheduleReconnect();
+      this._reconnectInFlight = false;
+      if (this._closing) return;
+      if (this._reconnectFailAfterFlight || (this._reconnecting && this._remainingReconnectMs() <= 0)) {
+        await this._failReconnect();
+        return;
+      }
+      const delay = this._reconnectQueued ? 0 : RECONNECT_RETRY_MS;
+      this._reconnectQueued = false;
+      this._scheduleReconnect(delay);
     }
+  }
+
+  _finishReconnectSuccess(fromSubscribe = false) {
+    this._reconnectInFlight = false;
+    const wasReconnecting = this._reconnecting;
+    this._clearReconnectState();
+    this.connected = true;
+    this._bindConnectivityListeners();
+    if (!this.isHost && this.mySlot < 0) this._startJoinRetry();
+    else if (!this.isHost && this.mySlot >= 0) this._sendJoin();
+    if (wasReconnecting || fromSubscribe === false) this._emit('onReconnect');
+  }
+
+  async _onReconnectBudgetElapsed() {
+    if (this._closing || this.connected) return;
+    if (this._reconnectInFlight) {
+      this._reconnectFailAfterFlight = true;
+      return;
+    }
+    await this._failReconnect();
+  }
+
+  async _failReconnect() {
+    if (this._closing) return;
+    if (this.connected) { this._clearReconnectState(); return; }
+    const err = makeNetError('CHANNEL_DROPPED', 'RECONNECT_TIMEOUT', 'CHANNEL_DROPPED');
+    this._clearReconnectState();
+    this._emit('onError', err);
+    await this.disconnect({ silent: false });
+  }
+
+  /** 測試用：模擬頻道／傳輸中斷，啟動 10 秒重連窗。 */
+  simulateTransportDrop(reason = 'CLOSED') {
+    this._beginReconnectWindow(reason);
   }
 
   _startJoinRetry() {
@@ -280,7 +414,8 @@ export class KartNetworkManager {
   async disconnect({ silent = false } = {}) {
     this._closing = true;
     this._stopJoinRetry();
-    this._stopReconnect();
+    this._clearReconnectState();
+    this._unbindConnectivityListeners();
     this.stopSyncLoop();
     this.connected = false;
     this.previewOnly = false;
