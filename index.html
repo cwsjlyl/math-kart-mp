@@ -518,6 +518,46 @@
       .choice-card .trait-row span { font-size: 8px; }
       .trait-track { height: 5px; }
     }
+
+    #net-reconnect-banner {
+      position: fixed;
+      left: 50%;
+      bottom: max(12px, calc(var(--vv-bottom, 0px) + 12px), env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      z-index: 24;
+      display: none;
+      pointer-events: none;
+      background: rgba(15, 23, 42, 0.78);
+      color: #fef9c3;
+      font-weight: 800;
+      font-size: 13px;
+      line-height: 1.3;
+      padding: 5px 14px;
+      border-radius: 999px;
+      border: 2px solid rgba(250, 204, 21, 0.85);
+      text-shadow: 0 1px 3px rgba(0,0,0,0.55);
+      white-space: nowrap;
+      max-width: min(72vw, 280px);
+      text-align: center;
+      box-shadow: 0 6px 16px rgba(0,0,0,0.28);
+    }
+    #net-reconnect-banner.show { display: block; }
+    html.is-touch #net-reconnect-banner, html.is-tablet #net-reconnect-banner,
+    html.is-embed #net-reconnect-banner, html.is-short #net-reconnect-banner,
+    html.is-narrow #net-reconnect-banner {
+      font-size: 12px;
+      padding: 4px 12px;
+      /* 抬高，避免直向時疊住右下小地圖／道具掣 */
+      bottom: max(148px, calc(var(--vv-bottom, 0px) + 148px), calc(env(safe-area-inset-bottom) + 140px));
+    }
+    @media (orientation: landscape) and (max-height: 820px) {
+      html.is-touch #net-reconnect-banner, html.is-tablet #net-reconnect-banner,
+      html.is-embed #net-reconnect-banner, html.is-short #net-reconnect-banner,
+      html.is-narrow #net-reconnect-banner, html.is-landscape #net-reconnect-banner {
+        bottom: max(14px, calc(var(--vv-bottom, 0px) + 14px), env(safe-area-inset-bottom));
+      }
+    }
+
   </style>
 </head>
 <body>
@@ -614,6 +654,7 @@
   </div>
   <div id="countdown-overlay">3</div>
   <div id="mp-wait-banner">等待其他同學完賽…</div>
+  <div id="net-reconnect-banner" role="status" aria-live="polite">重新連線中…</div>
 
   <!-- 3D 展示車庫與 6 賽道選單 -->
   <div id="start-modal">
@@ -949,6 +990,9 @@
     ];
     const STYLE_LABELS = { formula: '極速方程式', gt: '閃電超跑 GT', monster: '霸氣大腳越野', star: '星際噴射戰車', bolt: '赤電號', storm: '蒼雷號', taxi: '香港的士', bike: '冒險單車' };
     const net = new KartNetworkManager();
+    window.__mkNet = net;
+    window.__mkGetRaceMode = () => raceMode;
+    window.__mkGetGameState = () => gameState;
     const knownHazards = new Set();
     const knownProjectiles = new Set();
     const appliedHitIds = new Set();
@@ -3817,9 +3861,10 @@
       const modal = document.getElementById('lobby-modal');
       const configured = isNetConfigured();
       const connecting = !!opts.connecting;
+      const reconnecting = !!opts.reconnecting || (typeof net.isReconnecting === 'function' && net.isReconnecting());
       const errorText = opts.error || '';
       const isHost = (opts.isHost != null) ? opts.isHost : net.isHost;
-      const preview = !connecting && !errorText && (opts.preview || net.previewOnly || !configured);
+      const preview = !connecting && !errorText && !reconnecting && (opts.preview || net.previewOnly || !configured);
       document.getElementById('lobby-role-badge').textContent = isHost ? '房主 HOST' : '同學 JOIN';
       document.getElementById('lobby-title').textContent = connecting
         ? (isHost ? '正在建立房間…' : '正在加入房間…')
@@ -3837,6 +3882,10 @@
         banner.style.display = 'block';
         banner.className = 'lobby-wait';
         banner.textContent = isHost ? '正在建立房間，請稍候…' : '正在加入房間，等候房主確認…';
+      } else if (reconnecting) {
+        banner.style.display = 'block';
+        banner.className = 'lobby-wait';
+        banner.textContent = '網絡短暫中斷，正在重新連線…';
       } else if (!configured || preview) {
         banner.style.display = 'block';
         banner.className = 'lobby-warn';
@@ -3850,7 +3899,7 @@
       const rangeLabel = { '1-9': '1 至 9', '2-9': '2 至 9', '6-9': '6 至 9' }[mathRangeMode] || mathRangeMode;
       document.getElementById('lobby-track-line').textContent = `賽道：${def.name}　題庫：${rangeLabel}　防跟車抄答案：${independentQuestions ? '開' : '關'}`;
       document.getElementById('lobby-start-btn').style.display = isHost && !connecting && !errorText ? 'inline-block' : 'none';
-      document.getElementById('lobby-start-btn').disabled = connecting || !!errorText || (preview && !configured);
+      document.getElementById('lobby-start-btn').disabled = connecting || reconnecting || !!errorText || (preview && !configured);
       const list = document.getElementById('lobby-roster'); list.innerHTML = '';
       const roster = (opts.roster || roomRoster || []).slice(0, 4);
       if (roster.length === 0 && net.isHost) {
@@ -3899,7 +3948,7 @@
       setGarageStatus('wait', '正在建立房間，請稍候…');
       paintLobby({ connecting: true, isHost: true, roster: roomRoster, code: '----' });
       try {
-        const res = await net.createRoom(currentLocalProfile(), { onRoomReady, onLobbyUpdate: applyLobbyPacket, onMessage: handleNetMessage, onError: handleNetError, onJoined() {}, onDisconnect() {}, onReconnect() { paintLobby({ roster: roomRoster }); } });
+        const res = await net.createRoom(currentLocalProfile(), multiNetHandlers());
         setGarageStatus('', '');
         paintLobby({ preview: !!(res && res.preview), roster: roomRoster, isHost: true });
       } catch (err) {
@@ -3943,12 +3992,7 @@
       setGarageStatus('wait', '正在加入房間，請稍候…');
       paintLobby({ connecting: true, isHost: false, roster: [], code });
       try {
-        await net.joinRoom(code, currentLocalProfile(), {
-          onRoomReady() {}, onLobbyUpdate: applyLobbyPacket, onMessage: handleNetMessage, onError: handleNetError,
-          onJoined() { setGarageStatus('', ''); paintLobby({ roster: roomRoster, isHost: false }); },
-          onDisconnect() {},
-          onReconnect() { if (net.mySlot >= 0) paintLobby({ roster: roomRoster, isHost: false }); }
-        });
+        await net.joinRoom(code, currentLocalProfile(), multiNetHandlers());
         paintLobby({ connecting: true, isHost: false, roster: roomRoster, code });
         // 若房主遲遲未回 WELCOME，清楚顯示，避免好似死咗
         setTimeout(() => {
@@ -3982,9 +4026,58 @@
       }
       paintLobby({ roster: roomRoster });
     }
+    function isLobbyVisible() {
+      const lobby = document.getElementById('lobby-modal');
+      return !!(lobby && lobby.style.display === 'flex');
+    }
+    function hideNetReconnectBanner() {
+      const el = document.getElementById('net-reconnect-banner');
+      if (el) el.classList.remove('show');
+    }
+    function showNetReconnectBanner() {
+      const el = document.getElementById('net-reconnect-banner');
+      if (!el) return;
+      el.textContent = '重新連線中…';
+      el.classList.add('show');
+    }
+    function multiNetHandlers() {
+      return {
+        onRoomReady, onLobbyUpdate: applyLobbyPacket, onMessage: handleNetMessage,
+        onError: handleNetError,
+        onJoined() { setGarageStatus('', ''); paintLobby({ roster: roomRoster, isHost: false }); },
+        onDisconnect: handleNetDisconnect,
+        onReconnecting: handleNetReconnecting,
+        onReconnect: handleNetReconnect
+      };
+    }
+    function handleNetReconnecting() {
+      if (raceMode !== 'multi') return;
+      showNetReconnectBanner();
+      if (isLobbyVisible()) paintLobby({ roster: roomRoster, reconnecting: true });
+    }
+    function handleNetReconnect() {
+      hideNetReconnectBanner();
+      if (raceMode !== 'multi') return;
+      if (isLobbyVisible()) {
+        paintLobby({ roster: roomRoster });
+        if (net.isHost) hostBroadcastLobby();
+      } else if (net.isHost && (gameState === 'RACING' || gameState === 'COUNTDOWN')) {
+        broadcastGateBank();
+      }
+    }
+    function handleNetDisconnect() {
+      hideNetReconnectBanner();
+      if (raceMode !== 'multi') return;
+      const msg = '同課堂伺服器嘅連線已中斷。請檢查網絡後再試。';
+      showFeedbackToast(msg, 'linear-gradient(135deg, #dc2626, #7c2d12)');
+      leaveMultiRoom();
+      setGarageStatus('err', msg);
+    }
     function handleNetError(err) {
       const code = err && err.code;
       if (code === 'NOT_CONFIGURED') return;
+      // 10 秒重連逾期後會再觸發 onDisconnect，呢度唔好提早清房或嚇返車庫
+      if (code === 'CHANNEL_DROPPED') return;
       const msg = describeNetError(err, net && net.isHost ? 'create' : 'join');
       setGarageStatus('err', msg);
       const lobby = document.getElementById('lobby-modal');
@@ -4017,11 +4110,19 @@
     function handleNetMessage(msg) {
       if (!msg || !msg.type) return;
       if (msg.type === 'JOIN' && net.isHost) {
-        if (gameState !== 'MENU' && document.getElementById('lobby-modal').style.display !== 'flex') {
+        const existing = roomRoster.find((p) => p.from === msg.from);
+        if (existing) {
+          net.send({ type: 'WELCOME', to: msg.from, slot: existing.slot, roster: roomRoster, track: selectedTrackId, mathRange: mathRangeMode, independentQuestions, resume: true });
+          if (isLobbyVisible() || gameState === 'MENU') {
+            hostBroadcastLobby();
+            paintLobby({ roster: roomRoster });
+          }
+          return;
+        }
+        if (gameState !== 'MENU' && !isLobbyVisible()) {
           net.send({ type: 'ROOM_BUSY', to: msg.from }); return;
         }
         if (roomRoster.length >= 4) { net.send({ type: 'ROOM_FULL', to: msg.from }); return; }
-        if (roomRoster.some((p) => p.from === msg.from)) return;
         const slot = [0, 1, 2, 3].find((s) => !roomRoster.some((p) => p.slot === s));
         const prof = { slot, ...(msg.profile || {}), from: msg.from, isHost: false, ready: true };
         roomRoster.push(prof);
@@ -4032,6 +4133,10 @@
       }
       if (msg.type === 'WELCOME' && !net.isHost && (msg.to === net.peerId || msg.to == null)) {
         net.assignJoinedSlot(msg.slot);
+        if (msg.resume && !isLobbyVisible() && gameState !== 'MENU') {
+          if (Array.isArray(msg.roster)) roomRoster = msg.roster;
+          return;
+        }
         applyLobbyPacket(msg);
         return;
       }
@@ -4118,6 +4223,7 @@
       startNewRace({ mode: 'multi', roster: msg.roster || roomRoster, fillAi: msg.fillAi || [] });
     }
     async function leaveMultiRoom() {
+      hideNetReconnectBanner();
       if (net.isReady() && !net.isHost) net.send({ type: 'LEAVE' });
       net.stopSyncLoop();
       await net.disconnect({ silent: true });
@@ -4270,6 +4376,7 @@
       gameState = 'MENU'; hudEl.style.display = 'none'; countdownEl.style.display = 'none';
       document.getElementById('finish-modal').style.display = 'none'; document.getElementById('quiz-modal').style.display = 'none';
       document.getElementById('mp-wait-banner').style.display = 'none';
+      hideNetReconnectBanner();
       hideLobby();
       document.getElementById('start-modal').style.display = 'flex';
       if (typeof setGaragePage === 'function') setGaragePage(1);
