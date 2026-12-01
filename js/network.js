@@ -1,4 +1,4 @@
-// 乘數衝鋒車連線層：Supabase Realtime Broadcast（WSS / 443）
+// Multiple Kart 連線層：Supabase Realtime Broadcast（WSS / 443）
 // 房間頻道：cwsj-mk8-<4位數房號>。未設定金鑰時可預覽大廳，但不會真正連線。
 
 import { createClient } from '../vendor/supabase/supabase-js.module.js';

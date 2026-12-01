@@ -11,3 +11,9 @@ Classroom kart models (compact .glb)
   with an added yellow basket and green frame recolour.
 
 No official commercial racing IP was used.
+
+- EE88 (internal id ae86):
+  Original procedural classroom model in js/ee88-models.js (white/black
+  panda hatch, pop-up lamps, eight-spoke wheels). No official commercial
+  racing IP or published .glb was used. Preview art is assets/karts/ae86.svg
+  with the student-facing name EE88.

@@ -5,7 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>3D 乘數衝鋒車大獎賽 Math Kart 8 DX v4.0 課堂連線版</title>
+  <title>Multiple Kart</title>
+  <meta name="application-name" content="Multiple Kart" />
+  <meta name="apple-mobile-web-app-title" content="Multiple Kart" />
+  <!-- Home-screen / PWA icons not added yet (no favicon.ico, apple-touch-icon, or manifest).
+       School badge only: ./assets/logo.png. Later drop replacement icons here and link them. -->
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
     html, body { width: 100%; height: 100%; height: 100dvh; overflow: hidden; background: #090d16; font-family: -apple-system, BlinkMacSystemFont, "PingFang HK", "Microsoft JhengHei", sans-serif; touch-action: manipulation; }
@@ -661,7 +665,7 @@
     <div class="garage-header">
       <img id="garage-school-img" class="garage-school-logo" src="https://cwsj.edu.hk/sites/all/themes/cwsj/images/logo.png" alt="彩雲聖若瑟小學校徽" />
       <div>
-        <h1>3D 乘數衝鋒車大獎賽 8 DX</h1>
+        <h1>Multiple Kart</h1>
         <p>單人挑戰 AI 或課堂連線對戰・防跟車抄答案・賽後 4 倍錯題特訓（非官方賽車作品）</p>
       </div>
     </div>
@@ -700,6 +704,7 @@
         <div class="choice-card" data-style="storm"><img class="choice-thumb" src="./assets/karts/storm.jpg" alt="蒼雷號"><div class="name">蒼雷號</div><div class="sub">最高靈活・中高速度</div><div class="trait-mount" data-style="storm"></div></div>
         <div class="choice-card" data-style="taxi"><img class="choice-thumb" src="./assets/karts/taxi.jpg" alt="香港的士"><div class="name">香港的士</div><div class="sub">低靈活・高強壯・紅白金</div><div class="trait-mount" data-style="taxi"></div></div>
         <div class="choice-card" data-style="bike"><img class="choice-thumb" src="./assets/karts/bike.jpg" alt="冒險單車"><div class="name">冒險單車</div><div class="sub">最高靈活・最低速度／強壯</div><div class="trait-mount" data-style="bike"></div></div>
+        <div class="choice-card" data-style="ae86"><img class="choice-thumb" src="./assets/karts/ae86.svg" alt="EE88"><div class="name">EE88</div><div class="sub">高靈活・中速度・白黑熊貓配色</div><div class="trait-mount" data-style="ae86"></div></div>
       </div>
 
       <div class="section-label">
@@ -711,6 +716,7 @@
         <div class="choice-card" data-driver="lee"><img class="choice-thumb" src="./assets/drivers/lee.jpg" alt="李主任"><div class="name">李主任</div><div class="sub">捲髮笑臉・深藍賽車外套</div></div>
         <div class="choice-card" data-driver="zhe"><img class="choice-thumb" src="./assets/drivers/zhe.jpg" alt="小哲"><div class="name">小哲</div><div class="sub">紅白帽・藍背心・冒險精神</div></div>
         <div class="choice-card" data-driver="jin"><img class="choice-thumb" src="./assets/drivers/jin.jpg" alt="疾風迅"><div class="name">疾風迅</div><div class="sub">銳利目光・藍白紅賽車服</div></div>
+        <div class="choice-card" data-driver="takumi"><img class="choice-thumb" src="./assets/drivers/takumi.svg" alt="拓水"><div class="name">拓水</div><div class="sub">白T牛仔褲・水杯不灑傳說</div></div>
       </div>
 
       <div class="color-row">
@@ -881,6 +887,7 @@
       coerceCount, applyQuizCounts, upsertHumanResult as upsertHumanResultMerge,
       buildHumanStandings, mergeHostStandings, mergeQuizScore
     } from './js/score-merge.js';
+    import { addTakumiDriverFigure, addAe86Body } from './js/ee88-models.js';
 
     const SCHOOL_REMOTE_LOGO = 'https://cwsj.edu.hk/sites/all/themes/cwsj/images/logo.png';
     const SCHOOL_LOCAL_LOGO = './assets/logo.png';
@@ -908,7 +915,8 @@
       bolt:    { yaw: 1.90, speed: 1.06, strength: 1.10 },
       storm:   { yaw: 2.55, speed: 1.06, strength: 0.88 },
       taxi:    { yaw: 1.35, speed: 1.00, strength: 1.45 },
-      bike:    { yaw: 2.60, speed: 0.84, strength: 0.62 }
+      bike:    { yaw: 2.60, speed: 0.84, strength: 0.62 },
+      ae86:    { yaw: 2.62, speed: 1.06, strength: 1.32 }
     };
     const STYLE_MASS = Object.fromEntries(Object.entries(STYLE_STATS).map(([k, v]) => [k, v.strength]));
     const TRAIT_TEXT = {
@@ -919,14 +927,16 @@
       bolt: '中高速度、中靈活、中等強壯',
       storm: '最高靈活、中高速度、偏低強壯',
       taxi: '低靈活、中速度、高強壯',
-      bike: '最高靈活、最低速度、最低強壯'
+      bike: '最高靈活、最低速度、最低強壯',
+      ae86: '最高靈活、中速度、中等強壯'
     };
     const DRIVER_DEFS = {
       wan: { id: 'wan', name: '小雲', img: './assets/drivers/wan.jpg', flavor: '彩雲聖若瑟小學校服車手' },
       qing:{ id: 'qing', name: '小晴', img: './assets/drivers/qing.jpg', flavor: '彩雲聖若瑟小學校服車手' },
       lee: { id: 'lee', name: '李主任', img: './assets/drivers/lee.jpg', flavor: '捲髮笑臉・深藍賽車外套' },
       zhe: { id: 'zhe', name: '小哲', img: './assets/drivers/zhe.jpg', flavor: '紅白帽・藍背心・晴天冒險精神' },
-      jin: { id: 'jin', name: '疾風迅', img: './assets/drivers/jin.jpg', flavor: '銳利目光・藍白紅賽車服' }
+      jin: { id: 'jin', name: '疾風迅', img: './assets/drivers/jin.jpg', flavor: '銳利目光・藍白紅賽車服' },
+      takumi: { id: 'takumi', name: '拓水', img: './assets/drivers/takumi.svg', flavor: '白T牛仔褲・水杯不灑傳說' }
     };
     const KART_META = {
       formula: { name: '極速方程式', flavor: '高靈活・中速度・低強壯', img: '', model: './assets/models/karts/formula.glb' },
@@ -936,7 +946,8 @@
       bolt:    { name: '赤電號', flavor: '中高速度・窗眼 07・中等強壯', img: './assets/karts/bolt.jpg', model: './assets/models/karts/bolt.glb' },
       storm:   { name: '蒼雷號', flavor: '最高靈活・中高速度・白藍紅塗裝', img: './assets/karts/storm.jpg', model: './assets/models/karts/storm.glb' },
       taxi:    { name: '香港的士', flavor: '低靈活・高強壯・紅車身白車頂金輪圈', img: './assets/karts/taxi.jpg', model: './assets/models/karts/taxi.glb' },
-      bike:    { name: '冒險單車', flavor: '最高靈活・最低速度與強壯・綠架黃籃', img: './assets/karts/bike.jpg', model: './assets/models/karts/bike.glb' }
+      bike:    { name: '冒險單車', flavor: '最高靈活・最低速度與強壯・綠架黃籃', img: './assets/karts/bike.jpg', model: './assets/models/karts/bike.glb' },
+      ae86:    { name: 'EE88', flavor: '高靈活・中速度・白黑熊貓配色・經典跳燈', img: '', model: '' }
     };
     const KART_GLB_PATHS = Object.fromEntries(Object.entries(KART_META).map(([k, v]) => [k, v.model]));
     const kartGlbTemplates = new Map();
@@ -988,7 +999,7 @@
       { prog: -0.010, off: 3.6 },
       { prog: -0.015, off: -3.6 }
     ];
-    const STYLE_LABELS = { formula: '極速方程式', gt: '閃電超跑 GT', monster: '霸氣大腳越野', star: '星際噴射戰車', bolt: '赤電號', storm: '蒼雷號', taxi: '香港的士', bike: '冒險單車' };
+    const STYLE_LABELS = { formula: '極速方程式', gt: '閃電超跑 GT', monster: '霸氣大腳越野', star: '星際噴射戰車', bolt: '赤電號', storm: '蒼雷號', taxi: '香港的士', bike: '冒險單車', ae86: 'EE88' };
     const net = new KartNetworkManager();
     window.__mkNet = net;
     window.__mkGetRaceMode = () => raceMode;
@@ -1182,7 +1193,7 @@
       drawLogoSafeToWebGLCanvas(bCtx, 54, 36, 184); drawLogoSafeToWebGLCanvas(bCtx, 786, 36, 184);
       bCtx.fillStyle = '#ffffff'; bCtx.font = 'italic 900 66px sans-serif'; bCtx.textAlign = 'center'; bCtx.textBaseline = 'middle';
       bCtx.fillText('START / FINISH', 512, 102);
-      bCtx.fillStyle = '#fde047'; bCtx.font = '900 32px sans-serif'; bCtx.fillText('MATH KART GRAND PRIX', 512, 176);
+      bCtx.fillStyle = '#fde047'; bCtx.font = '900 28px sans-serif'; bCtx.fillText('MULTIPLE KART GRAND PRIX', 512, 176);
       gantryBannerTex.needsUpdate = true;
 
       const fCtx = sideFlagCanvas.getContext('2d'); fCtx.clearRect(0, 0, 512, 320);
@@ -1677,6 +1688,7 @@
     }
     function addDriverFigure(driverGroup, driverId, helmetHex, primaryHex) {
       const id = DRIVER_DEFS[driverId] ? driverId : 'wan';
+      if (id === 'takumi') { addTakumiDriverFigure(driverGroup); return; }
       const torsoCol = { wan: 0xf8fafc, qing: 0xf8fafc, lee: 0x1e3a8a, jin: 0xf8fafc, zhe: 0x2563eb };
       const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.36, 0.50, 12), new THREE.MeshStandardMaterial({ color: torsoCol[id] || primaryHex, roughness: 0.5 }));
       torso.position.y = 0.24; driverGroup.add(torso);
@@ -1956,7 +1968,8 @@
       bolt: { y: 0.50, z: 0.00, s: 0.78, hide: true },
       storm: { y: 0.40, z: 0.06, s: 0.80 },
       taxi: { y: 0.58, z: 0.04, s: 0.66 },
-      bike: { y: 0.56, z: 0.22, s: 0.48 }
+      bike: { y: 0.56, z: 0.22, s: 0.48 },
+      ae86: { y: 0.48, z: -0.06, s: 0.70 }
     };
 
     function cloneKartScene(src) {
@@ -2073,7 +2086,7 @@
 
     async function preloadKartModels() {
       const loader = new GLTFLoader();
-      const entries = Object.entries(KART_GLB_PATHS);
+      const entries = Object.entries(KART_GLB_PATHS).filter(([, url]) => url);
       await Promise.all(entries.map(([style, url]) => new Promise((resolve) => {
         loader.load(url, (gltf) => {
           kartGlbTemplates.set(style, gltf);
@@ -2488,6 +2501,8 @@
         const pedal2 = pedal.clone(); pedal2.position.set(-0.10, 0.56, 0.02); bodyGroup.add(pedal2);
         const chain = shadowMesh(new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.01, 6, 20, Math.PI * 1.15), chromeMat));
         chain.position.set(0.05, 0.42, -0.32); chain.rotation.y = Math.PI / 2; chain.rotation.z = 0.4; bodyGroup.add(chain);
+      } else if (styleId === 'ae86') {
+        addAe86Body(bodyGroup, paintMat);
       } else {
         const mono = latheFrom([[0, -1.18], [0.14, -1.14], [0.20, -0.82], [0.22, -0.28], [0.20, 0.25], [0.16, 0.75], [0.12, 1.18], [0.07, 1.48], [0.03, 1.66], [0, 1.68]], 32, paintMat);
         mono.rotation.x = Math.PI / 2; mono.scale.set(1.2, 1, 0.58); mono.position.set(0, 0.40, 0.06); bodyGroup.add(mono);
@@ -2529,11 +2544,13 @@
       else if (styleId === 'bike') { dBaseY = 0.72; dBaseZ = -0.10; }
       else if (styleId === 'storm') { dBaseY = 0.50; dBaseZ = -0.02; }
       else if (styleId === 'gt') { dBaseY = 0.58; dBaseZ = -0.14; }
+      else if (styleId === 'ae86') { dBaseY = 0.48; dBaseZ = -0.06; }
       const driverGroup = new THREE.Group();
       driverGroup.position.set(0, dBaseY, dBaseZ);
       if (styleId === 'bike') driverGroup.scale.setScalar(0.88);
       else if (styleId === 'taxi') driverGroup.scale.setScalar(0.72);
       else if (styleId === 'storm') driverGroup.scale.setScalar(0.86);
+      else if (styleId === 'ae86') driverGroup.scale.setScalar(0.70);
       addDriverFigure(driverGroup, driverId, helmetHex, primaryHex);
       bodyGroup.add(driverGroup);
       if (styleId === 'bolt') driverGroup.visible = false;
@@ -2542,11 +2559,13 @@
       if (styleId !== 'bike') {
         for (const s of [-1, 1]) {
           const pipeZ = (styleId === 'taxi' || styleId === 'bolt') ? -1.42 : -1.26;
-          const pipe = shadowMesh(new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.58, 14), chromeMat));
-          pipe.rotation.x = -Math.PI / 2 + 0.2; pipe.position.set(s * 0.36, 0.54, pipeZ); bodyGroup.add(pipe);
-          const tip = shadowMesh(new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.018, 8, 14), chromeMat));
-          tip.position.set(s * 0.36, 0.50, pipeZ - 0.28); bodyGroup.add(tip);
-          const fh = new THREE.Group(); fh.position.set(s * 0.36, 0.60, (styleId === 'taxi' || styleId === 'bolt') ? -1.72 : -1.58);
+          if (styleId !== 'ae86') {
+            const pipe = shadowMesh(new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.58, 14), chromeMat));
+            pipe.rotation.x = -Math.PI / 2 + 0.2; pipe.position.set(s * 0.36, 0.54, pipeZ); bodyGroup.add(pipe);
+            const tip = shadowMesh(new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.018, 8, 14), chromeMat));
+            tip.position.set(s * 0.36, 0.50, pipeZ - 0.28); bodyGroup.add(tip);
+          }
+          const fh = new THREE.Group(); fh.position.set(s * (styleId === 'ae86' ? 0.46 : 0.36), styleId === 'ae86' ? 0.26 : 0.60, styleId === 'ae86' ? -1.62 : ((styleId === 'taxi' || styleId === 'bolt') ? -1.72 : -1.58));
           const oc = new THREE.Mesh(new THREE.ConeGeometry(0.24, 1.5, 10), flameMat); oc.rotation.x = -Math.PI / 2; oc.position.z = -0.65;
           const ic = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.92, 8), innerFlameMat); ic.rotation.x = -Math.PI / 2; ic.position.z = -0.44;
           fh.add(oc, ic); fh.visible = false; bodyGroup.add(fh); flames.push(fh);
@@ -2573,6 +2592,13 @@
           { x: -0.92, y: 0.36, z: 0.88, f: true, spokes: 0, dish: true },
           { x: 0.96, y: 0.40, z: -0.82, f: false, spokes: 0, dish: true },
           { x: -0.96, y: 0.40, z: -0.82, f: false, spokes: 0, dish: true }
+        ];
+      } else if (styleId === 'ae86') {
+        wheelSpecs = [
+          { x: 0.80, y: 0.32, z: 0.92, f: true, r: 0.32, w: 0.26, spokes: 8 },
+          { x: -0.80, y: 0.32, z: 0.92, f: true, r: 0.32, w: 0.26, spokes: 8 },
+          { x: 0.80, y: 0.32, z: -0.90, f: false, r: 0.32, w: 0.26, spokes: 8 },
+          { x: -0.80, y: 0.32, z: -0.90, f: false, r: 0.32, w: 0.26, spokes: 8 }
         ];
       } else if (styleId === 'storm' || styleId === 'formula' || !styleId || styleId === 'gt') {
         const nSpoke = styleId === 'gt' ? 10 : (styleId === 'storm' ? 8 : 5);
@@ -2970,7 +2996,8 @@
         if (!colorChosenAfterStyle) {
           if (selectedKartStyle === 'bolt' || selectedKartStyle === 'taxi') selectedColorIdx = 0;
           else if (selectedKartStyle === 'bike') selectedColorIdx = 2;
-          if (selectedKartStyle === 'bolt' || selectedKartStyle === 'taxi' || selectedKartStyle === 'bike') {
+          else if (selectedKartStyle === 'ae86') selectedColorIdx = 7;
+          if (selectedKartStyle === 'bolt' || selectedKartStyle === 'taxi' || selectedKartStyle === 'bike' || selectedKartStyle === 'ae86') {
             Array.from(colorSelectorEl.children).forEach((el, i) => el.classList.toggle('selected', i === selectedColorIdx));
           }
         }
