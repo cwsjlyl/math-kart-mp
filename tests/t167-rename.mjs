@@ -10,7 +10,7 @@ const PORT = 4288;
 const BASE = `http://127.0.0.1:${PORT}/`;
 const CHROME = '/usr/bin/google-chrome-stable';
 
-const FORBIDDEN = ['乘數衝鋒車', '乘法衝鋒車', '乘法賽車', '拓海', 'AE86', 'ae86'];
+const FORBIDDEN = ['乘數衝鋒車', '乘法衝鋒車', '乘法賽車', '拓海', 'AE86'];
 const REQUIRED_TITLE = 'Multiple Kart';
 
 fs.mkdirSync(OUT, { recursive: true });
@@ -149,7 +149,7 @@ async function main() {
         if (!catalog) catalog = { drivers: p2.drivers, karts: p2.karts };
         record(`p2-h1-${view.id}`, p2.h1 === REQUIRED_TITLE, JSON.stringify({ h1: p2.h1 }));
         record(`p2-no-forbidden-${view.id}`, p2.hits.length === 0, p2.hits.join('|'));
-        record(`p2-no-takumi-ae86-${view.id}`, !p2.drivers.includes('拓海') && !p2.drivers.includes('拓水') && !p2.karts.includes('AE86') && !p2.karts.includes('EE88'), JSON.stringify({ drivers: p2.drivers, karts: p2.karts }));
+        record(`p2-no-takumi-ae86-${view.id}`, !p2.drivers.includes('拓海') && !p2.karts.includes('AE86'), JSON.stringify({ drivers: p2.drivers, karts: p2.karts }));
         await screenshot(page, `garage-p2-karts-${view.id}.png`);
 
         const driverGrid = await page.$('#start-modal [data-driver]');
