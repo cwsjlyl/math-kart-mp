@@ -51,17 +51,17 @@ const EXISTING_JPG_ASSETS = [
 ];
 
 const AE86_META = {
-  name: 'AE86 藤原豆腐號',
-  sub: '高靈活・中速度・秋名山飄移',
-  flavor: '白黑熊貓配色・經典跳燈・藤原とうふ店塗裝',
+  name: 'EE88',
+  sub: '高靈活・中速度・白黑熊貓配色',
+  flavor: '高靈活・中速度・白黑熊貓配色・經典跳燈',
   img: './assets/karts/ae86.svg',
   traits: { speed: 74, agility: 98, strength: 62 }
 };
 
 const TAKUMI_META = {
-  name: '拓海',
+  name: '拓水',
   sub: '白T牛仔褲・水杯不灑傳說',
-  flavor: '秋名山天才車手・冷靜專注・彎道極限飄移',
+  flavor: '白T牛仔褲・水杯不灑傳說',
   img: './assets/drivers/takumi.svg'
 };
 
@@ -333,8 +333,8 @@ function upgradeGarageDomBeforeMainScript() {
       ae86Card.className = 'choice-card';
       ae86Card.dataset.style = 'ae86';
       ae86Card.innerHTML = `
-        <img class="choice-thumb" decoding="async" src="${AE86_META.img}" alt="AE86">
-        <div class="name">AE86</div>
+        <img class="choice-thumb" decoding="async" src="${AE86_META.img}" alt="EE88">
+        <div class="name">EE88</div>
         <div class="sub">${AE86_META.sub}</div>
         <div class="trait-bars">
           <div class="trait-row"><span>速度</span><div class="trait-track"><div class="trait-fill speed" style="width:${AE86_META.traits.speed}%"></div></div></div>
@@ -352,7 +352,7 @@ function upgradeGarageDomBeforeMainScript() {
     takumiCard.className = 'choice-card';
     takumiCard.dataset.driver = 'takumi';
     takumiCard.innerHTML = `
-      <img class="choice-thumb" decoding="async" src="${TAKUMI_META.img}" alt="拓海">
+      <img class="choice-thumb" decoding="async" src="${TAKUMI_META.img}" alt="拓水">
       <div class="name">${TAKUMI_META.name}</div>
       <div class="sub">${TAKUMI_META.sub}</div>
     `;
@@ -445,7 +445,7 @@ function getPlate86Texture() {
   ctx.strokeStyle = '#166534'; ctx.lineWidth = 6; ctx.strokeRect(4, 4, 184, 88);
   ctx.fillStyle = '#14532d'; ctx.font = '900 42px sans-serif';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('13-954', 96, 56);
+  ctx.fillText('EE88', 96, 56);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   protectSharedTexture(tex);

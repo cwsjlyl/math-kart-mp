@@ -1,4 +1,4 @@
-3D 乘數衝鋒車大獎賽 Math Kart 8 DX v4.0 課堂連線版
+Multiple Kart 課堂連線版
 NOTICE — 授權與來源說明
 
 本專案係彩雲聖若瑟小學課堂學習用途嘅原創網頁遊戲，並非任天堂、Mario Kart 或其他商業賽車遊戲嘅官方產品。畫面上嘅道具名稱（蘑菇、龜殼、香蕉皮等）沿用原 v4.0 課堂版既有稱呼。立體賽車改自免費 CC0 模型並加上課堂原創細節（見下方），並無使用任天堂官方精靈圖、音樂或商標素材。
@@ -29,3 +29,8 @@ NOTICE — 授權與來源說明
    來源：https://pixor.art/library/vehicles/bicycle/
    授權：Creative Commons CC0 1.0
    本專案已改為綠色車架並加上黃色菜籃。
+
+5. EE88 同車手「拓水」
+   車手肖像：assets/drivers/takumi.svg（內部檔名保留 takumi；學生畫面顯示「拓水」）。
+   賽車預覽圖：assets/karts/ae86.svg（內部檔名保留 ae86；學生畫面顯示「EE88」）。
+   立體模型：js/ee88-models.js 課堂原創程序化車身與車手（倉庫無獨立 .glb）。
